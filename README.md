@@ -219,6 +219,35 @@ valuation rate is required when opening stock is entered. For multi-variant crea
 Entry is posted per variant row that has an opening quantity. Fixed Asset items are non-stock and
 never get opening stock.
 
+### Codes for items another app creates
+
+An app with its own "new item" screen (a sales app's product dialog, an importer) should not invent
+codes beside this one. It asks for the next code and inserts its Item under it:
+
+```python
+from item_creator.api import next_item_code
+
+code = next_item_code(company, item_group)          # "01-13-023"
+frappe.get_doc({"doctype": "Item", "item_code": code, ...}).insert()
+```
+
+- The code has the shape of a Regular Item's (company code, category code, serial) and its serial
+  comes from the same counter the page uses, so the two never hand out the same number.
+- The counter moves inside the caller's transaction. An Item that is refused takes no number, and
+  the counter row stays locked until the caller commits: call it in the request that inserts the
+  Item, and do not commit in between.
+- Two callers at the same moment never get the same code. The second waits for the first; where
+  the database runs with `innodb_snapshot_isolation` on (MariaDB 11.8 does) it is then refused
+  with `frappe.QueryDeadlockError` (error 1020, "Record has changed since last read"), because
+  the counter moved after its request began. Catch that and ask the person to try again. Two
+  people saving on the Item Creator page at the same moment meet the same refusal, and so does a
+  caller of this function while a save on the page is still unfinished (tried with two database
+  connections on MariaDB 11.8.6).
+- `code_type` is `"Numerical"` (default, as on the page) or `"Character"`. A Company or Item Group
+  that has only the other code gives that one. With neither, the call throws and names the master.
+- No request record (TS Item Creator) is written and nobody is asked to approve: the function is
+  not whitelisted, and the calling app decides who may create an Item.
+
 ---
 
 ## 5. Approval workflow
