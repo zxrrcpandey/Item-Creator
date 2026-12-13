@@ -723,9 +723,13 @@ class TSItemCreator(Document):
 			company = frappe.defaults.get_defaults().company
 
 		if not warehouse:
-			warehouse = frappe.db.get_value(
-				"Warehouse", {"warehouse_name": "Stores", "company": company}
-			) or frappe.db.get_single_value("Stock Settings", "default_warehouse")
+			warehouse = frappe.db.get_value("Warehouse", {"warehouse_name": "Stores", "company": company})
+			if not warehouse:
+				# ERPNext 16.63 moved Default Warehouse from Stock Settings to Company
+				if frappe.get_meta("Company").has_field("default_warehouse"):
+					warehouse = frappe.db.get_value("Company", company, "default_warehouse")
+				else:
+					warehouse = frappe.db.get_single_value("Stock Settings", "default_warehouse")
 
 		if not warehouse:
 			frappe.throw(f"Opening Warehouse is required for backdated opening stock of {item_code}")
